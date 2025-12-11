@@ -136,10 +136,7 @@ while True:
         if step == "OUTPUT":
             print("🤖", content)
             break
-
-        else:
-            print("⚠️ Unknown step:", step)
-
+        
     except RateLimitError as e:
         print("⏳ Rate limit hit. Waiting 40 seconds...")
         time.sleep(40)
