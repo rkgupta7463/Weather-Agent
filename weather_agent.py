@@ -5,6 +5,8 @@ import os
 import json
 import time
 import requests
+from pydantic import BaseModel,Field
+from typing import Optional
 
 '''
 1. Zero-shot prompting: The model is given a direct question or task without prior examples. 
@@ -85,12 +87,19 @@ message_history=[{"role":"system","content":SYSTEM_PROMPT},]
 user_query=input("Ask an question➡️:\t")
 message_history.append({"role":"user","content":user_query})
 
+# ? Structured output standard class
+class Structured_output(BaseModel):
+    step:str=Field(None,description='step taken by our agent to complete the task!')
+    content:Optional[str]=Field(None,description="to instruct our agent!")
+    tools:Optional[str]=Field(None,description='tools avaiable!')
+    inputs:Optional[str]=Field(None,description="The input parms for our agent!")
+
 while True:
     try:
         # Call the model
-        response = client.chat.completions.create(
+        response = client.chat.completions.parse(
             model="gemini-2.5-flash",
-            response_format={"type": "json_object"},
+            response_format=Structured_output,
             messages=message_history
         )
 
@@ -99,15 +108,15 @@ while True:
         # Append assistant message to history
         message_history.append({"role": "assistant", "content": raw_result})
 
-        # Parse JSON safely
-        try:
-            parsed_result = json.loads(raw_result)
-        except json.JSONDecodeError:
-            print("⚠️ Model returned invalid JSON, skipping…")
-            continue
-
-        step = parsed_result.get("step")
-        content = parsed_result.get("content", "")
+        # # Parse JSON safely
+        # try:
+        #     parsed_result = json.loads(raw_result)
+        # except json.JSONDecodeError:
+        #     print("⚠️ Model returned invalid JSON, skipping…")
+        #     continue
+        parsed_result=response.choices[0].message.parsed
+        step = parsed_result.step
+        content = parsed_result.content
 
         if step == "START":
             print("🔥", content)
@@ -118,8 +127,8 @@ while True:
             continue
 
         if step == "TOOL":
-            tool_to_call=parsed_result.get('tool')
-            tool_input=parsed_result.get("input")
+            tool_to_call=parsed_result.tools
+            tool_input=parsed_result.inputs
             print(f"🛠️: {tool_to_call} ({tool_input})")
             
             tool_response=avaiable_tools[tool_to_call](tool_input)
@@ -136,9 +145,6 @@ while True:
         if step == "OUTPUT":
             print("🤖", content)
             break
-
-        else:
-            print("⚠️ Unknown step:", step)
 
     except RateLimitError as e:
         print("⏳ Rate limit hit. Waiting 40 seconds...")
